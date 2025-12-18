@@ -1,0 +1,68 @@
+const express = require('express');
+const { exec } = require('child_process');
+const path = require('path');
+
+const app = express();
+app.use(express.urlencoded({ extended: true }));
+app.use(express.json());
+
+app.get('/', (req, res) => {
+  res.send(`<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>FB Video Downloader (Public Only)</title>
+  <style>
+    body{font-family:Arial;background:#0f172a;color:#e5e7eb;display:flex;align-items:center;justify-content:center;height:100vh}
+    .box{background:#020617;padding:24px;border-radius:10px;width:420px}
+    input,button{width:100%;padding:10px;margin-top:10px;border-radius:6px;border:none}
+    button{background:#22c55e;color:#022c22;font-weight:bold;cursor:pointer}
+    small{color:#94a3b8}
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>Facebook Video Downloader</h2>
+    <small>Public videos only. No login. No magic.</small>
+    <input id="url" placeholder="Paste Facebook video link" />
+    <button onclick="go()">Download</button>
+    <p id="msg"></p>
+  </div>
+  <script>
+    async function go(){
+      const url = document.getElementById('url').value.trim();
+      if(!url){ alert('Paste a link'); return; }
+      document.getElementById('msg').innerText = 'Fetching…';
+      const r = await fetch('/download',{
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({url})
+      });
+      const j = await r.json();
+      if(j.error){ document.getElementById('msg').innerText = j.error; return; }
+      window.location = j.download;
+    }
+  </script>
+</body>
+</html>`);
+});
+
+app.post('/download', (req, res) => {
+  const { url } = req.body;
+  if (!url || !url.includes('facebook.com')) {
+    return res.json({ error: 'Invalid Facebook URL' });
+  }
+
+  const out = `video-${Date.now()}.mp4`;
+  const cmd = `yt-dlp -f mp4 -o ${out} "${url}"`;
+
+  exec(cmd, (err) => {
+    if (err) return res.json({ error: 'Failed. Video likely private or blocked.' });
+    res.json({ download: `/file/${out}` });
+  });
+});
+
+app.get('/file/:name', (req, res) => {
+  res.download(path.join(__dirname, req.params.name));
+});
+
+app.listen(3000, () => console.log('Running on http://localhost:3000'));
